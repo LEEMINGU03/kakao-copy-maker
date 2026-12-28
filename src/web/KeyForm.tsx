@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import logo from '../../assets/logo/logo.svg';
 import { AI_NAME } from '../shared.ts';
 import type { Provider, Settings } from '../shared.ts';
 import { saveKey } from './api.ts';
@@ -23,7 +24,7 @@ export function KeyForm({ settings, onSaved, onCancel }: { settings: Settings; o
   };
   return (
     <form className="panel key" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <h1><mark>카카오</mark> 문안</h1>
+      <h1><img className="logo" src={logo} alt="카카오 문안" /></h1>
       <fieldset className="choice" aria-label="사용할 AI" disabled={busy}>
         {(Object.keys(AI_NAME) as Provider[]).map((p) => (
           <label key={p}>

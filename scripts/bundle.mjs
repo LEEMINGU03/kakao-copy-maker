@@ -6,6 +6,7 @@ const file = 'dist/web/index.html';
 const asset = (p) => readFileSync('dist/web' + p, 'utf8');
 writeFileSync(file, readFileSync(file, 'utf8')
   .replace(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/, (_, p) => `<script type="module">${asset(p).replaceAll('</script', '<\\/script')}</script>`)
-  .replace(/<link rel="stylesheet"[^>]*href="(\/assets[^"]+)"[^>]*>/, (_, p) => `<style>${asset(p)}</style>`));
+  .replace(/<link rel="stylesheet"[^>]*href="(\/assets[^"]+)"[^>]*>/, (_, p) => `<style>${asset(p)}</style>`)
+  .replace(/(<link rel="icon"[^>]*href=")(\/assets[^"]+)"/, (_, tag, p) => `${tag}data:image/svg+xml,${encodeURIComponent(asset(p))}"`));
 
 await build({ entryPoints: ['src/server/index.ts'], outfile: 'dist/app.cjs', bundle: true, platform: 'node', target: 'node22', format: 'cjs', loader: { '.html': 'text' } });

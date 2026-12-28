@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import logo from '../../assets/logo/logo.svg';
 import { AI_NAME } from '../shared.ts';
 import type { HistoryItem, Settings } from '../shared.ts';
 import { getState } from './api.ts';
@@ -35,7 +36,7 @@ export function App() {
     <>
       <header>
         <div className="bar">
-          <h1><mark>카카오</mark> 문안</h1>
+          <h1><img className="logo" src={logo} alt="카카오 문안" /></h1>
           <nav aria-label="화면">{tab('make', '문안 만들기')}{tab('history', `히스토리 ${history.length}`)}</nav>
           <button className="plain sub push" onClick={() => setView('key')}>AI 설정 ({AI_NAME[settings.provider]})</button>
         </div>
