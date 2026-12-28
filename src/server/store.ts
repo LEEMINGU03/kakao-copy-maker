@@ -48,10 +48,13 @@ function powershell(script: string, input: string): Promise<string> {
 const keys: Partial<Record<Provider, string>> = {};
 
 export async function loadKey(p: Provider): Promise<string> {
-  return keys[p] ??= !existsSync(keyFile(p)) ? '' : await powershell(
+  if (keys[p] !== undefined) return keys[p];
+  const key = !existsSync(keyFile(p)) ? '' : await powershell(
     "$ErrorActionPreference='Stop'; $s = [Console]::In.ReadToEnd().Trim() | ConvertTo-SecureString; [Net.NetworkCredential]::new('', $s).Password",
     readFileSync(keyFile(p), 'utf8'),
   ).catch(() => '');
+  // 읽는 동안 새 키가 저장되었으면 그 키를 쓴다.
+  return keys[p] ??= key;
 }
 
 export async function saveKey(p: Provider, value: string) {

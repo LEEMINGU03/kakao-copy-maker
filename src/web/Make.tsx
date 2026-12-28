@@ -4,13 +4,14 @@ import type { Copy, HistoryItem, Row } from '../shared.ts';
 import type { Say } from './App.tsx';
 import { addHistory, removeHistory, write } from './api.ts';
 
-type Card = Copy & {
+type Version = Copy & { pageFailed: string; warnings: string[] };
+type Card = Version & {
+  id: string;
   row: Row;
+  written: boolean;
   loading: boolean;
   error: string;
-  pageFailed: string;
-  warnings: string[];
-  previous: Copy | null;
+  previous: Version | null;
   pasteOpen: boolean;
   pasted: string;
 };
@@ -22,37 +23,38 @@ type Props = { say: Say; onHistory: (h: HistoryItem[]) => void; noHistory: boole
 export function Make({ say, onHistory, noHistory, openHistory }: Props) {
   const [input, setInput] = useState('');
   const [cards, setCards] = useState<Card[]>([]);
-  const [saved, setSaved] = useState(false);
+  const [savedVersion, setSavedVersion] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const rows = parseRows(input);
   const good = rows.filter((r) => !r.err);
   const busy = cards.some((c) => c.loading);
   const ready = cards.filter((c) => c.title && !c.loading);
+  // 저장한 뒤 문안이 바뀌면 다시 저장할 수 있다.
+  const version = JSON.stringify(ready.map((c) => [c.id, c.title, c.body]));
+  const saved = version === savedVersion;
 
-  const patch = (n: number, change: Partial<Card>) => {
-    setSaved(false);
-    setCards((cs) => cs.map((c) => (c.row.n === n ? { ...c, ...change } : c)));
-  };
+  const patch = (id: string, change: Partial<Card>) =>
+    setCards((cs) => cs.map((c) => (c.id === id ? { ...c, ...change } : c)));
 
   const run = async (card: Card, fresh: boolean) => {
-    const { row, title, body, pasted } = card;
-    const previous = title ? { title, body } : null;
-    patch(row.n, { loading: true, error: '' });
+    const { id, row, title, body, pageFailed, warnings, pasted } = card;
+    const previous = title || body ? { title, body, pageFailed, warnings } : null;
+    patch(id, { loading: true, error: '' });
     try {
       const result = await write({ row, fresh, pasted, previous });
-      patch(row.n, { ...result, previous, loading: false, pasteOpen: false });
+      patch(id, { ...result, previous, written: true, loading: false, pasteOpen: false });
     } catch (e) {
-      patch(row.n, { loading: false, error: (e as Error).message });
+      patch(id, { loading: false, error: (e as Error).message });
     }
   };
 
   const generate = async () => {
-    const before = { cards, saved };
-    const next = good.map((row): Card => ({ row, title: '', body: '', loading: true, error: '', pageFailed: '', warnings: [], previous: null, pasteOpen: false, pasted: '' }));
+    const before = cards;
+    const next = good.map((row): Card => ({ id: crypto.randomUUID(), row, title: '', body: '', written: false, loading: true, error: '', pageFailed: '', warnings: [], previous: null, pasteOpen: false, pasted: '' }));
     setCards(next);
-    setSaved(false);
     await Promise.all(next.map((c) => run(c, true)));
-    if (before.cards.length) say('새 문안을 만들었습니다.', () => { setCards(before.cards); setSaved(before.saved); });
+    if (before.length) say('새 문안을 만들었습니다.', () => setCards(before));
   };
 
   const copy = (text: string, done: string) =>
@@ -61,11 +63,13 @@ export function Make({ say, onHistory, noHistory, openHistory }: Props) {
   const save = async () => {
     const at = Date.now();
     const items = ready.map((c, i): HistoryItem => ({ id: crypto.randomUUID(), title: c.title, body: c.body, at: at - i, from: 'saved' }));
+    setSaving(true);
     try {
       onHistory(await addHistory(items));
-      setSaved(true);
-      say('히스토리에 저장했습니다.', () => removeHistory(items.map((x) => x.id)).then((h) => { onHistory(h); setSaved(false); }, (e) => say(e.message)));
+      setSavedVersion(version);
+      say('히스토리에 저장했습니다.', () => removeHistory(items.map((x) => x.id)).then((h) => { onHistory(h); setSavedVersion(''); }, (e) => say(e.message)));
     } catch (e) { say((e as Error).message); }
+    setSaving(false);
   };
 
   return (
@@ -97,7 +101,7 @@ export function Make({ say, onHistory, noHistory, openHistory }: Props) {
       <section className="results" aria-label="생성된 문안">
         <div className="actions">
           <h2>{busy ? `${cards.length}개 중 ${cards.filter((c) => !c.loading).length}개 완료` : '완성된 문안'}</h2>
-          <button className="outline" disabled={busy || saved || !ready.length} onClick={save}>{saved ? '저장됨' : '히스토리에 저장'}</button>
+          <button className="outline" disabled={busy || saving || saved || !ready.length} onClick={save}>{saved ? '저장됨' : '히스토리에 저장'}</button>
           <button className="dark" disabled={busy || !ready.length}
             onClick={() => copy(ready.map((c) => formatCopy(c.row.n, c)).join('\n\n'), `문안 ${ready.length}개를 복사했습니다.`)}>전체 복사</button>
         </div>
@@ -112,33 +116,33 @@ export function Make({ say, onHistory, noHistory, openHistory }: Props) {
           const n = c.row.n;
           const notes = [c.error, c.pageFailed && `${c.pageFailed} 입력한 값으로만 만들었습니다.`, ...c.warnings].filter(Boolean);
           return (
-            <article className="card" key={n}>
+            <article className="card" key={c.id}>
               <div className="tools">
                 <b>{n}</b>
                 <a href={c.row.url} target="_blank" rel="noreferrer">{c.row.url.replace(/^https?:\/\//, '')}</a>
                 {c.previous && !c.loading && (
-                  <button className="plain sub" onClick={() => patch(n, { ...c.previous!, previous: { title: c.title, body: c.body } })}>이전 문안</button>
+                  <button className="plain sub" onClick={() => patch(c.id, { ...c.previous!, previous: { title: c.title, body: c.body, pageFailed: c.pageFailed, warnings: c.warnings } })}>이전 문안</button>
                 )}
                 <button className="plain" aria-label={`${n}번 복사`} disabled={c.loading || !c.title} onClick={() => copy(formatCopy(n, c), `${n}번 문안을 복사했습니다.`)}>복사</button>
                 <button className="stone" aria-label={`${n}번 재생성`} disabled={c.loading} onClick={() => run(c, false)}>재생성</button>
               </div>
               {c.loading ? <div className="loading" role="status">기획전을 읽고 문안을 쓰고 있습니다</div> : (
                 <>
-                  {c.title && (
+                  {c.written && (
                     <>
-                      <input className="edit title" aria-label={`${n}번 제목`} value={c.title} onChange={(e) => patch(n, { title: e.target.value })} />
-                      <textarea className="edit" rows={2} aria-label={`${n}번 본문`} value={c.body} onChange={(e) => patch(n, { body: e.target.value })} />
+                      <input className="edit title" aria-label={`${n}번 제목`} value={c.title} onChange={(e) => patch(c.id, { title: e.target.value })} />
+                      <textarea className="edit" rows={2} aria-label={`${n}번 본문`} value={c.body} onChange={(e) => patch(c.id, { body: e.target.value })} />
                     </>
                   )}
                   {notes.length > 0 && (
                     <div className="note">
                       <div><strong>확인 필요</strong>{notes.map((x) => <p key={x}>{x}</p>)}</div>
-                      {c.pageFailed && <button className="link" onClick={() => patch(n, { pasteOpen: !c.pasteOpen })}>내용 직접 넣기</button>}
+                      {c.pageFailed && <button className="link" onClick={() => patch(c.id, { pasteOpen: !c.pasteOpen })}>내용 직접 넣기</button>}
                     </div>
                   )}
                   {c.pasteOpen && (
                     <div className="direct">
-                      <textarea className="paste" rows={4} aria-label={`${n}번 기획전 내용`} placeholder="기획전 페이지의 글을 복사해 붙여넣으세요" value={c.pasted} onChange={(e) => patch(n, { pasted: e.target.value })} />
+                      <textarea className="paste" rows={4} aria-label={`${n}번 기획전 내용`} placeholder="기획전 페이지의 글을 복사해 붙여넣으세요" value={c.pasted} onChange={(e) => patch(c.id, { pasted: e.target.value })} />
                       <button className="kakao" disabled={!c.pasted.trim()} onClick={() => run(c, false)}>이 내용으로 다시 만들기</button>
                     </div>
                   )}

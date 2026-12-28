@@ -21,6 +21,12 @@ test('엑셀에서 복사한 탭 구분도 읽는다', () => {
   assert.equal(parseRows('제목 하나\tKey / ~10%\thttps://a.com/1')[0].meta, 'Key / ~10%');
 });
 
+test('탭으로 구분한 줄의 제목 칸이 비면 이유를 표시한다', () => {
+  assert.match(parseRows('\t~10%\thttps://a.com')[0].err, /제목/);
+  assert.equal(parseRows('  제목\t~10%\thttps://a.com')[0].title, '제목');
+  assert.equal(parseRows('https://a.com\t제목\t~10%')[0].title, '제목');
+});
+
 test('링크 없는 줄과 7번째 줄은 이유를 표시한다', () => {
   assert.match(parseRows('링크 없는 제목')[0].err, /링크/);
   assert.match(parseRows(PASTE + '\n일곱   A   https://a.com')[6].err, /최대 6줄/);
@@ -33,7 +39,11 @@ test('기존 문안 여러 개를 나눈다', () => {
 });
 
 test('숫자로 시작하는 본문은 새 제목으로 보지 않는다', () => {
-  assert.equal(parseCopies('1. 제목\n1.5배 커진 혜택\n둘째').length, 1);
+  assert.deepEqual(parseCopies('1. 제목\n1.5배 커진 혜택\n둘째'), [{ title: '제목', body: '1.5배 커진 혜택\n둘째' }]);
+});
+
+test('번호 뒤에 공백이 없어도 제목으로 본다', () => {
+  assert.deepEqual(parseCopies('1.제목\n본문'), [{ title: '제목', body: '본문' }]);
 });
 
 test('근거 없는 숫자를 찾는다', () => {

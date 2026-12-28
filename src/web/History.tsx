@@ -6,17 +6,20 @@ import { addHistory, removeHistory } from './api.ts';
 
 export function History({ history, onHistory, say }: { history: HistoryItem[]; onHistory: (h: HistoryItem[]) => void; say: Say }) {
   const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
   const copies = parseCopies(text);
   const failed = (e: Error) => say(e.message);
 
   const move = () => {
     const at = Date.now();
     const items = copies.map((c, i): HistoryItem => ({ ...c, id: crypto.randomUUID(), at: at - i, from: 'moved' }));
+    setSaving(true);
+    // 저장하거나 되돌리는 사이에 새로 쓴 내용은 지우지 않는다.
     addHistory(items).then((h) => {
       onHistory(h);
-      setText('');
-      say(`문안 ${items.length}개를 저장했습니다.`, () => removeHistory(items.map((x) => x.id)).then((r) => { onHistory(r); setText(text); }, failed));
-    }, failed);
+      setText((now) => (now === text ? '' : now));
+      say(`문안 ${items.length}개를 저장했습니다.`, () => removeHistory(items.map((x) => x.id)).then((r) => { onHistory(r); setText((now) => (now.trim() ? `${text}\n\n${now}` : text)); }, failed));
+    }, failed).finally(() => setSaving(false));
   };
   const remove = (item: HistoryItem) => removeHistory([item.id]).then((h) => {
     onHistory(h);
@@ -30,7 +33,7 @@ export function History({ history, onHistory, say }: { history: HistoryItem[]; o
         <textarea id="old" className="paste" rows={11} value={text} onChange={(e) => setText(e.target.value)}
           placeholder={'1. 제목\n본문 첫 줄\n본문 둘째 줄\n\n2. 제목\n본문 첫 줄\n본문 둘째 줄'} />
         {text.trim() && !copies.length && <p><strong>문안을 찾지 못했습니다. "1. 제목"처럼 번호로 시작해 주세요.</strong></p>}
-        <button className="kakao big" disabled={!copies.length} onClick={move}>{copies.length ? `${copies.length}개 저장` : '저장'}</button>
+        <button className="kakao big" disabled={saving || !copies.length} onClick={move}>{copies.length ? `${copies.length}개 저장` : '저장'}</button>
         <p className="sub">여러 개를 한 번에 붙여넣을 수 있습니다. 새 문안을 만들 때 말투와 형식만 참고하고, 과거 할인율은 가져오지 않습니다.</p>
       </section>
       <section className="results" aria-label="저장된 문안">

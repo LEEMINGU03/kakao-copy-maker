@@ -86,7 +86,8 @@ server.on('error', async (e: NodeJS.ErrnoException) => {
   if (e.code !== 'EADDRINUSE') throw e;
   // 이미 켜져 있으면 그 프로그램의 창만 새로 연다.
   const running = await fetch(`${ORIGIN}/api/state`).then((r) => r.json()).catch(() => null);
-  if (running?.app === 'kakao-copy') openWindow();
-  setTimeout(() => process.exit(running ? 0 : 1), 500);
+  const ours = running?.app === 'kakao-copy';
+  if (ours) openWindow();
+  setTimeout(() => process.exit(ours ? 0 : 1), 500);
 });
 server.listen(PORT, '127.0.0.1', openWindow);

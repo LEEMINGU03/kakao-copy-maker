@@ -14,7 +14,10 @@ export const MAX_ROWS = 6;
 export function parseRows(text: string): Row[] {
   return text.split('\n').filter((l) => l.trim()).map((line, i) => {
     const url = line.match(/https?:\/\/\S+/)?.[0] ?? '';
-    const [title, ...meta] = line.replace(url, '').trim().split(/\t+|\s{2,}/);
+    const rest = line.replace(url, '');
+    // 탭으로 시작하면 제목 칸이 빈 것이므로 앞쪽 탭을 남긴다. 링크가 맨 앞이면 링크 뒤의 탭일 뿐이다.
+    const cells = line.trimStart().startsWith(url) ? rest.trim() : rest.trimEnd().replace(/^[^\S\t]+/, '');
+    const [title, ...meta] = cells.split(/\t+|\s{2,}/);
     const err = i >= MAX_ROWS ? `최대 ${MAX_ROWS}줄까지 만들 수 있습니다.`
       : !URL.canParse(url) ? '링크가 없습니다. 이 줄은 제외됩니다.'
       : !title ? '제목이 없습니다. 이 줄은 제외됩니다.' : '';
@@ -22,11 +25,11 @@ export function parseRows(text: string): Row[] {
   });
 }
 
-/** "1. 제목" 다음 줄들을 본문으로 묶는다. */
+/** "1. 제목" 다음 줄들을 본문으로 묶는다. "1.5배"처럼 점 바로 뒤가 숫자면 제목이 아니다. */
 export function parseCopies(text: string): Copy[] {
   const out: { title: string; body: string[] }[] = [];
   for (const line of text.split('\n').map((l) => l.trim())) {
-    const head = line.match(/^\d+\.\s*(\D.*|\d+[^\d.].*)$/);
+    const head = line.match(/^\d+\.(?!\d)\s*(.+)$/);
     if (head) out.push({ title: head[1], body: [] });
     else if (line) out.at(-1)?.body.push(line);
   }

@@ -14,6 +14,7 @@ export function App() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [loadError, setLoadError] = useState('');
   const timer = useRef(0);
 
   const say: Say = (text, undo) => {
@@ -22,11 +23,13 @@ export function App() {
     timer.current = window.setTimeout(() => setToast(null), undo ? 7000 : 4000);
   };
 
-  useEffect(() => {
-    getState().then((s) => { setSettings(s.settings); setHistory(s.history); }, (e) => say(e.message));
-  }, []);
+  const load = () => {
+    setLoadError('');
+    getState().then((s) => { setSettings(s.settings); setHistory(s.history); }, (e) => setLoadError(e.message));
+  };
+  useEffect(load, []);
 
-  if (!settings) return toast && <p className="empty">{toast.text}</p>;
+  if (!settings) return loadError ? <div className="empty" role="alert"><p>{loadError}</p><button className="outline" onClick={load}>다시 시도</button></div> : null;
   if (!settings.saved[settings.provider]) return <KeyForm settings={settings} onSaved={setSettings} />;
 
   const tab = (id: typeof view, label: string) => (
@@ -41,10 +44,10 @@ export function App() {
           <button className="plain sub push" onClick={() => setView('key')}>AI 설정 ({AI_NAME[settings.provider]})</button>
         </div>
       </header>
-      {/* 다른 화면에 다녀와도 만들던 문안이 남도록 숨기기만 한다. */}
+      {/* 다른 화면에 다녀와도 만들던 문안과 입력이 남도록 숨기기만 한다. */}
       <div hidden={view !== 'make'}><Make say={say} onHistory={setHistory} noHistory={!history.length} openHistory={() => setView('history')} /></div>
-      {view === 'history' && <History history={history} onHistory={setHistory} say={say} />}
-      {view === 'key' && <KeyForm settings={settings} onSaved={(s) => { setSettings(s); setView('make'); say(`${AI_NAME[s.provider]}로 문안을 만듭니다.`); }} onCancel={() => setView('make')} />}
+      <div hidden={view !== 'history'}><History history={history} onHistory={setHistory} say={say} /></div>
+      {view === 'key' && <KeyForm settings={settings} onSaved={(s) => { setSettings(s); setView((v) => (v === 'key' ? 'make' : v)); say(`${AI_NAME[s.provider]}로 문안을 만듭니다.`); }} onCancel={() => setView('make')} />}
       {toast && (
         <div className="toast" role="status">
           <span>{toast.text}</span>

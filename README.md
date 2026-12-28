@@ -89,7 +89,7 @@ AI가 만든 문안에는 틀린 내용이 있을 수 있습니다. 발송하기
 
 ## 개발
 
-Node.js 22와 Windows가 필요합니다.
+Node.js 22(22.12 이상)와 Windows가 필요합니다.
 
 ```
 git clone https://github.com/LEEMINGU03/kakao-copy-maker.git
